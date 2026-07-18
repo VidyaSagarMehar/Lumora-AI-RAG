@@ -1,0 +1,39 @@
+@import url("https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply min-h-screen bg-brand-bg font-sans text-brand-text antialiased;
+  background-image: theme("backgroundImage.grid");
+  background-size: 28px 28px;
+}
+
+a {
+  @apply transition-colors duration-150;
+}
+
+/* Dark-theme form inputs */
+input,
+textarea,
+select {
+  @apply bg-brand-surface text-brand-text placeholder:text-brand-neutral/40
+         border border-brand-border rounded-xl px-4 py-3 outline-none
+         transition-all duration-150;
+  color-scheme: dark;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  @apply border-brand-accent;
+}
+
+option {
+  background-color: #0c0f1d;
+}
