@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import type { AuthUser, UserRole } from "@/types";
 
-export const AUTH_COOKIE_NAME = "house_of_edtech_auth";
+export const AUTH_COOKIE_NAME = "lumora_auth";
 
 type AuthTokenPayload = {
   sub: string;

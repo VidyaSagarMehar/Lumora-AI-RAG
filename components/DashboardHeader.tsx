@@ -33,7 +33,7 @@ export function DashboardHeader() {
 				{/* Logo */}
 				<Link href="/ask" className="flex flex-col items-center justify-center group hover:opacity-90 transition-opacity">
 					<span className="font-display text-2xl font-semibold lowercase tracking-[0.2em] text-brand">
-						House of EdTech
+						Lumora
 					</span>
 					<h1 className="mt-0.5 font-display text-xs font-extralight uppercase tracking-[0.2em] text-brand-text">
 						Doubt Resolution Hub

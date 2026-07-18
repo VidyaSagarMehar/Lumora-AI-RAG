@@ -1,6 +1,6 @@
-# House of EdTech
+# Lumora
 
-AI-powered doubt resolution platform with course-grounded RAG, mentor escalation, and a clean student chat experience.
+Lumora is an AI-powered learning companion that illuminates knowledge by combining Retrieval-Augmented Generation (RAG), contextual AI, and mentor collaboration to deliver accurate, course-grounded answers.
 
 ## Demo Access
 
@@ -11,7 +11,7 @@ AI-powered doubt resolution platform with course-grounded RAG, mentor escalation
 
 ## What It Does
 
-House of EdTech helps students ask doubts and get:
+Lumora helps students ask doubts and get:
 
 - course-based answers from ingested learning material
 - recommended resources with timestamps when relevant

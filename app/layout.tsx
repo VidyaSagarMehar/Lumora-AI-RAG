@@ -6,8 +6,11 @@ import './globals.css';
 import { Footer } from '@/components/Footer';
 
 export const metadata: Metadata = {
-	title: 'House of EdTech',
-	description: 'AI-powered doubt resolution system for students and mentors.',
+	title: {
+		default: 'Lumora',
+		template: '%s | Lumora',
+	},
+	description: 'Your Intelligent Learning Companion.',
 };
 
 

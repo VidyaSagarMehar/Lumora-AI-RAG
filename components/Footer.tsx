@@ -6,11 +6,11 @@ export function Footer() {
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-6 px-6 py-8 lg:flex-row lg:px-8">
         <div className="text-center lg:text-left">
           <h2 className="font-display text-lg font-semibold tracking-tight text-brand-text">
-            House of <span className="text-brand-accent">EdTech</span>
+            Lumora
           </h2>
 
           <p className="mt-1 max-w-md text-sm text-brand-neutral/60">
-            AI-powered doubt resolution for modern learners.
+            Your Intelligent Learning Companion.
           </p>
         </div>
 
@@ -52,7 +52,7 @@ export function Footer() {
       <div className="border-t border-brand-border/40">
         <div className="mx-auto max-w-7xl px-6 py-4 lg:px-8">
           <p className="text-center text-xs text-brand-neutral/40">
-            © {new Date().getFullYear()} House of EdTech · Built with Next.js,
+            © {new Date().getFullYear()} Lumora · Built with Next.js,
             MongoDB, Qdrant & OpenAI
           </p>
         </div>

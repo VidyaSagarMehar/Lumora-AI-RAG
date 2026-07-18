@@ -23,7 +23,7 @@ export default async function HomePage() {
             Resolve Doubts in Seconds Not Hours
           </h1>
           <p className="mt-8 text-lg leading-8 text-brand-neutral/70">
-            Our intelligent AI Tutor reads and understands your course material, video lectures, and documentation to provide highly personalized answers in seconds.
+            Lumora is an AI-powered learning companion that illuminates knowledge by combining Retrieval-Augmented Generation (RAG), contextual AI, and mentor collaboration to deliver accurate, course-grounded answers.
           </p>
 
           <div className="mt-10 flex items-center justify-center gap-x-6">
