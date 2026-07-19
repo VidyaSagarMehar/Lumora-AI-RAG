@@ -1,6 +1,7 @@
 "use client";
 
 import type { Route } from "next";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useRef, useEffect, useState } from "react";
 import { toast } from "react-toastify";
@@ -15,46 +16,123 @@ type ChatUIProps = {
   onClose?: () => void;
 };
 
+/* ── Icons ─────────────────────────────────────────────────────── */
+function SpinnerIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg className={`animate-spin ${className}`} fill="none" viewBox="0 0 24 24">
+      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+    </svg>
+  );
+}
+
+function CopyIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+    </svg>
+  );
+}
+
+function CheckIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+    </svg>
+  );
+}
+
+function TypingDots() {
+  return (
+    <div className="flex items-center gap-1 px-1 py-0.5">
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="h-1.5 w-1.5 rounded-full bg-brand-accent animate-bounce"
+          style={{ animationDelay: `${i * 150}ms` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/* ── Copy Button ───────────────────────────────────────────────── */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button
+      onClick={handleCopy}
+      className="flex items-center gap-1 rounded-lg border border-brand-border/50 bg-brand-bg/50 px-2 py-1 text-[10px] font-medium text-brand-muted hover:text-brand-text hover:border-brand-border transition-all duration-150"
+      title="Copy answer"
+    >
+      {copied ? <CheckIcon className="h-3 w-3 text-brand-success" /> : <CopyIcon className="h-3 w-3" />}
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+/* ── Confidence Badge ──────────────────────────────────────────── */
+function ConfidenceBadge({ score }: { score: number }) {
+  const pct = score.toFixed(1);
+  const color = score >= 80
+    ? 'border-brand-success/30 bg-brand-success/10 text-brand-success'
+    : score >= 50
+    ? 'border-brand-warning/30 bg-brand-warning/10 text-brand-warning'
+    : 'border-brand-danger/30 bg-brand-danger/10 text-brand-danger';
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${color}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${score >= 80 ? 'bg-brand-success' : score >= 50 ? 'bg-brand-warning' : 'bg-brand-danger'}`} />
+      {pct}%
+    </span>
+  );
+}
+
+/* ── AI Avatar ─────────────────────────────────────────────────── */
+function AIAvatar({ size = "sm" }: { size?: "sm" | "md" }) {
+  const dim = size === "sm" ? "h-6 w-6" : "h-8 w-8";
+  const px = size === "sm" ? 24 : 32;
+  return (
+    <div className={`${dim} shrink-0 rounded-full overflow-hidden ring-1 ring-brand-accent/30`}>
+      <Image
+        src="/assets/lumora-logo.png"
+        alt="Lumora AI"
+        width={px}
+        height={px}
+        className="object-cover w-full h-full"
+      />
+    </div>
+  );
+}
+
 export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
-  // Input state
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  // History state
   const [history, setHistory] = useState<DoubtDetail[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
-
-  // Action states — scoped by doubtId
   const [feedbackLoadingId, setFeedbackLoadingId] = useState<string | null>(null);
   const [escalatingId, setEscalatingId] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Fetch history on mount
   useEffect(() => {
-    if (mode === "widget") {
-      setHistory([]);
-      setHistoryLoading(false);
-      return;
-    }
-
-    if (!user) {
-      setHistory([]);
-      setHistoryLoading(false);
-      return;
-    }
+    if (mode === "widget") { setHistory([]); setHistoryLoading(false); return; }
+    if (!user) { setHistory([]); setHistoryLoading(false); return; }
 
     const fetchHistory = async () => {
       try {
         const response = await fetch("/api/doubts");
         const payload = await response.json();
-        if (response.ok && payload.data) {
-          setHistory([...payload.data].reverse());
-        }
+        if (response.ok && payload.data) setHistory([...payload.data].reverse());
       } catch (err) {
         console.error("Failed to load chat history", err);
       } finally {
@@ -64,14 +142,20 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
     void fetchHistory();
   }, [mode, user]);
 
-  // Auto-scroll to bottom when a new item is added
   useEffect(() => {
     if (history.length > 0 && bottomRef.current) {
       bottomRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
     }
   }, [history.length]);
 
-  /* ── Submit doubt & get AI answer ─────────────────────────────────── */
+  /* ── Auto-resize textarea ── */
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
+    }
+  }, [description]);
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     if (event) event.preventDefault();
     if (loading || !description.trim()) return;
@@ -94,8 +178,6 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       }
 
       const doubt = doubtPayload.data as DoubtDetail;
-
-      // Optimistically add it (without AI response yet)
       setHistory((prev) => [...prev, doubt]);
       setDescription("");
 
@@ -106,15 +188,10 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       });
       const aiPayload = await aiResponse.json();
 
-      if (!aiResponse.ok) {
-        throw new Error(aiPayload.error ?? "Failed to generate AI answer.");
-      }
+      if (!aiResponse.ok) throw new Error(aiPayload.error ?? "Failed to generate AI answer.");
 
-      // Update the doubt with the AI response
       setHistory((prev) =>
-        prev.map((d) =>
-          d._id === doubt._id ? { ...d, aiResponse: aiPayload.data } : d
-        )
+        prev.map((d) => d._id === doubt._id ? { ...d, aiResponse: aiPayload.data } : d)
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -123,7 +200,6 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
     }
   };
 
-  /* ── Submit feedback ──────────────────────────────────────────────── */
   const submitFeedback = async (doubtId: string, isHelpful: boolean) => {
     setFeedbackLoadingId(doubtId);
     try {
@@ -140,36 +216,25 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
           if (d._id === doubtId) {
             return {
               ...d,
-              feedback: [
-                ...(d.feedback || []),
-                {
-                  _id: "temp",
-                  doubtId,
-                  isHelpful,
-                  createdAt: new Date().toISOString(),
-                  updatedAt: new Date().toISOString()
-                }
-              ]
+              feedback: [...(d.feedback || []), {
+                _id: "temp", doubtId, isHelpful,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+              }]
             };
           }
           return d;
         })
       );
 
-      toast.success(
-        isHelpful
-          ? "👍 Glad it helped! Feedback recorded."
-          : "👎 Feedback noted. Consider escalating to a mentor.",
-        { autoClose: 4000 }
-      );
+      toast.success(isHelpful ? "👍 Glad it helped!" : "👎 Feedback noted. Consider escalating.", { autoClose: 3000 });
     } catch (err) {
-      toast.error(`❌ ${err instanceof Error ? err.message : "Failed to submit feedback."}`);
+      toast.error(`${err instanceof Error ? err.message : "Failed to submit feedback."}`);
     } finally {
       setFeedbackLoadingId(null);
     }
   };
 
-  /* ── Escalate to mentor ───────────────────────────────────────────── */
   const escalate = async (doubtId: string) => {
     setEscalatingId(doubtId);
     try {
@@ -185,207 +250,165 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
         prev.map((d) => (d._id === doubtId ? { ...d, status: "escalated" as const } : d))
       );
 
-      toast.success("🚀 Doubt escalated to a mentor! You'll be notified when they reply.", {
-        autoClose: 5000,
-      });
+      toast.success("🚀 Escalated to a mentor! They can see your full conversation.", { autoClose: 5000 });
     } catch (err) {
-      toast.error(`❌ ${err instanceof Error ? err.message : "Failed to escalate."}`);
+      toast.error(`${err instanceof Error ? err.message : "Failed to escalate."}`);
     } finally {
       setEscalatingId(null);
     }
   };
 
-  /* ── Spinner ─────────────────────────────────────────────────────── */
-  const Spinner = () => (
-    <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-    </svg>
-  );
-
   const getLatestAiThreadReply = (doubt: DoubtDetail) =>
-    [...(doubt.mentorReplies ?? [])]
-      .reverse()
-      .find(
-        (reply) =>
-          reply.authorRole !== "student" &&
-          (reply.mentorId === "000000000000000000000000" ||
-            reply.mentorName === "Learning Assistant"),
-      );
+    [...(doubt.mentorReplies ?? [])].reverse().find(
+      (reply) =>
+        reply.authorRole !== "student" &&
+        (reply.mentorId === "000000000000000000000000" || reply.mentorName === "Learning Assistant"),
+    );
 
-  /* ── Shared feedback + escalate block ───────────────────────────── */
+  /* ── Feedback Actions ─────────────────────────────────────────── */
   const FeedbackActions = ({ doubt, compact = false }: { doubt: DoubtDetail; compact?: boolean }) => {
-    // If user is a mentor, they shouldn't see feedback or escalation actions
     if (user?.role === "mentor") return null;
-
     const existingFeedback = doubt.feedback && doubt.feedback.length > 0
       ? doubt.feedback[doubt.feedback.length - 1].isHelpful
       : null;
     const isEscalated = doubt.status === "escalated" || doubt.status === "mentor_replied";
 
     return (
-      <div className={`space-y-2.5 ${compact ? "mt-3" : "mt-4"}`}>
-        {/* Feedback row */}
-        <div className="flex flex-wrap items-center gap-2">
-          {existingFeedback !== null ? (
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${compact ? "text-xs" : "text-sm"} font-semibold ${existingFeedback
-                ? "border-brand-success/50 bg-brand-success/10 text-brand-success"
-                : "border-brand-accent/50 bg-brand-accent/10 text-brand-accent"
-                }`}
+      <div className={`flex flex-wrap items-center gap-2 ${compact ? "mt-2" : "mt-3"}`}>
+        {existingFeedback !== null ? (
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+            existingFeedback
+              ? "border-brand-success/30 bg-brand-success/10 text-brand-success"
+              : "border-brand-danger/30 bg-brand-danger/10 text-brand-danger"
+          }`}>
+            {existingFeedback ? "👍 Helpful" : "👎 Not helpful"}
+          </span>
+        ) : (
+          <>
+            <span className="text-[10px] text-brand-muted/60">Helpful?</span>
+            <button
+              onClick={() => void submitFeedback(doubt._id, true)}
+              disabled={feedbackLoadingId === doubt._id}
+              className="inline-flex items-center gap-1 rounded-full border border-brand-success/30 bg-brand-success/8 px-2.5 py-1 text-[10px] font-semibold text-brand-success hover:bg-brand-success/15 transition-colors disabled:opacity-50"
             >
-              {existingFeedback ? (
-                <>
-                  <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M2 10.5a1.5 1.5 0 113 0v6a1.5 1.5 0 01-3 0v-6zM6 10.333v5.43a2 2 0 001.106 1.79l.05.025A4 4 0 008.943 18h5.416a2 2 0 001.962-1.608l1.2-6A2 2 0 0015.56 8H12V4a2 2 0 00-2-2 1 1 0 00-1 1v.667a4 4 0 01-.8 2.4L6.8 7.933a4 4 0 00-.8 2.4z" />
-                  </svg>
-                  Marked as Helpful
-                </>
-              ) : (
-                <>
-                  <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M18 9.5a1.5 1.5 0 11-3 0v-6a1.5 1.5 0 013 0v6zM14 9.667v-5.43a2 2 0 00-1.105-1.79l-.05-.025A4 4 0 0011.055 2H5.64a2 2 0 00-1.962 1.608l-1.2 6A2 2 0 004.44 12H8v4a2 2 0 002 2 1 1 0 001-1v-.667a4 4 0 01.8-2.4l1.4-1.866a4 4 0 00.8-2.4z" />
-                  </svg>
-                  Marked as Not Helpful
-                </>
-              )}
-            </div>
-          ) : (
-            <>
-              <span className={`${compact ? "text-xs" : "text-xs"} text-brand-neutral/50`}>
-                Was this helpful?
-              </span>
-              <button
-                onClick={() => void submitFeedback(doubt._id, true)}
-                disabled={feedbackLoadingId === doubt._id}
-                className={`font-display inline-flex items-center gap-1.5 rounded-full border border-brand-success/40 font-medium text-brand-success transition-colors duration-150 hover:bg-brand-success/10 disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "px-3 py-1 text-xs" : "px-3.5 py-1.5 text-xs"}`}
-              >
-                <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M2 10.5a1.5 1.5 0 113 0v6a1.5 1.5 0 01-3 0v-6zM6 10.333v5.43a2 2 0 001.106 1.79l.05.025A4 4 0 008.943 18h5.416a2 2 0 001.962-1.608l1.2-6A2 2 0 0015.56 8H12V4a2 2 0 00-2-2 1 1 0 00-1 1v.667a4 4 0 01-.8 2.4L6.8 7.933a4 4 0 00-.8 2.4z" />
-                </svg>
-                Helpful
-              </button>
-              <button
-                onClick={() => void submitFeedback(doubt._id, false)}
-                disabled={feedbackLoadingId === doubt._id}
-                className={`font-display inline-flex items-center gap-1.5 rounded-full border border-brand-border font-medium text-brand-neutral/70 transition-colors duration-150 hover:border-brand-accent/40 hover:text-brand-accent disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "px-3 py-1 text-xs" : "px-3.5 py-1.5 text-xs"}`}
-              >
-                <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                  <path d="M18 9.5a1.5 1.5 0 11-3 0v-6a1.5 1.5 0 013 0v6zM14 9.667v-5.43a2 2 0 00-1.105-1.79l-.05-.025A4 4 0 0011.055 2H5.64a2 2 0 00-1.962 1.608l-1.2 6A2 2 0 004.44 12H8v4a2 2 0 002 2 1 1 0 001-1v-.667a4 4 0 01.8-2.4l1.4-1.866a4 4 0 00.8-2.4z" />
-                </svg>
-                Not helpful
-              </button>
-            </>
-          )}
-        </div>
+              👍 Yes
+            </button>
+            <button
+              onClick={() => void submitFeedback(doubt._id, false)}
+              disabled={feedbackLoadingId === doubt._id}
+              className="inline-flex items-center gap-1 rounded-full border border-brand-border px-2.5 py-1 text-[10px] font-semibold text-brand-muted hover:border-brand-danger/30 hover:text-brand-danger transition-colors disabled:opacity-50"
+            >
+              👎 No
+            </button>
+          </>
+        )}
 
-        {/* Escalate row */}
-        <div>
-          <button
-            onClick={() => void escalate(doubt._id)}
-            disabled={escalatingId === doubt._id || isEscalated}
-            className={`font-display inline-flex items-center gap-1.5 rounded-full border font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${compact ? "px-3 py-1 text-xs" : "px-3.5 py-1.5 text-xs"} ${isEscalated
-              ? "border-brand-link/20 text-brand-link/50"
-              : "border-brand-link/40 text-brand-link hover:bg-brand-link/10"
-              }`}
-          >
-            {isEscalated ? "🚀 Escalated to mentor" : escalatingId === doubt._id ? "⏳ Escalating..." : "🚀 Escalate to mentor"}
-          </button>
-        </div>
+        <div className="w-px h-3 bg-brand-border/50" />
+
+        <button
+          onClick={() => void escalate(doubt._id)}
+          disabled={escalatingId === doubt._id || isEscalated}
+          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-colors disabled:cursor-not-allowed ${
+            isEscalated
+              ? "border-brand-cyan/20 text-brand-cyan/50"
+              : "border-brand-cyan/30 text-brand-cyan hover:bg-brand-cyan/8"
+          }`}
+        >
+          {isEscalated ? "✅ Escalated" : escalatingId === doubt._id ? "⏳ Escalating..." : "🚀 Ask mentor"}
+        </button>
       </div>
     );
   };
 
-  /* ── Render Chat Item ───────────────────────────────────────────── */
-  const ChatItem = ({ doubt, compact = false }: { doubt: DoubtDetail; compact?: boolean }) => {
+  /* ── Chat Item ─────────────────────────────────────────────────── */
+  const ChatItem = ({ doubt }: { doubt: DoubtDetail }) => {
     const latestAiReply = getLatestAiThreadReply(doubt);
     const displayedAnswer = latestAiReply?.message ?? doubt.aiResponse?.answer;
-    const displayedResources =
-      latestAiReply?.recommendedResources?.length
-        ? latestAiReply.recommendedResources
-        : doubt.aiResponse?.recommendedResources ?? [];
+    const displayedResources = latestAiReply?.recommendedResources?.length
+      ? latestAiReply.recommendedResources
+      : doubt.aiResponse?.recommendedResources ?? [];
     const isFollowUpAnswer = Boolean(latestAiReply);
 
     return (
-      <div className="space-y-3 mb-6">
-        <div className="rounded-xl border border-brand-border bg-brand-bg p-4">
-          <div className="flex items-center justify-between gap-3 mb-1.5">
-            <p className="font-display text-xs font-semibold uppercase tracking-wider text-brand-link">
-              Student
-            </p>
-            <span className="text-xs text-brand-neutral/50">
-              {new Date(doubt.createdAt).toLocaleDateString()}
-            </span>
+      <div className="space-y-3 animate-fade-in-up">
+        {/* User bubble */}
+        <div className="flex justify-end">
+          <div className="max-w-[80%] rounded-2xl rounded-tr-sm bg-brand-accent/12 border border-brand-accent/20 px-4 py-3">
+            <p className="text-sm leading-relaxed text-brand-text">{doubt.description}</p>
+            <p className="mt-1.5 text-[10px] text-brand-muted/50">{new Date(doubt.createdAt).toLocaleDateString()}</p>
           </div>
-          <p className="mt-1.5 text-sm font-medium text-brand-text">
-            {doubt.title || "Untitled Doubt"}
-          </p>
-          <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-brand-neutral/70">
-            {doubt.description}
-          </p>
         </div>
 
+        {/* AI bubble */}
         {displayedAnswer ? (
-          <div className="rounded-xl border border-brand-accent/25 bg-brand-accent/8 p-4">
-            <div className="flex items-center justify-between gap-3">
-              <p className="font-display text-xs font-semibold uppercase tracking-wider text-brand-accent">
-                {isFollowUpAnswer ? "AI Tutor Follow-up" : "AI Tutor"}
-              </p>
-              {!isFollowUpAnswer && doubt.aiResponse ? (
-                <span className="rounded-full border border-brand-success/30 bg-brand-success/10 px-2.5 py-0.5 text-xs font-semibold text-brand-success">
-                  {doubt.aiResponse.confidenceScore.toFixed(1)}% confidence
-                </span>
-              ) : null}
-            </div>
-            <div className="mt-3 prose prose-invert max-w-none text-sm leading-7 text-brand-neutral/90">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {displayedAnswer}
-              </ReactMarkdown>
-            </div>
+          <div className="flex items-start gap-3">
+            <AIAvatar />
+            <div className="flex-1 min-w-0">
+              <div className="rounded-2xl rounded-tl-sm border border-brand-border/60 bg-brand-surface2 px-4 py-3.5">
+                {/* Header */}
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="font-display text-[10px] font-bold uppercase tracking-wider text-brand-accent">
+                      {isFollowUpAnswer ? "AI Tutor Follow-up" : "Lumora AI"}
+                    </span>
+                    {!isFollowUpAnswer && doubt.aiResponse && (
+                      <ConfidenceBadge score={doubt.aiResponse.confidenceScore} />
+                    )}
+                  </div>
+                  <CopyButton text={displayedAnswer} />
+                </div>
 
-            <div className="mt-4 border-t border-brand-accent/20 pt-3">
-              <FeedbackActions doubt={doubt} compact={compact} />
+                {/* Markdown answer */}
+                <div className="prose prose-sm prose-invert max-w-none text-sm leading-7 text-brand-muted">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {displayedAnswer}
+                  </ReactMarkdown>
+                </div>
+
+                {/* Feedback */}
+                <div className="mt-4 pt-3 border-t border-brand-border/40">
+                  <FeedbackActions doubt={doubt} />
+                </div>
+              </div>
+
+              {/* Resources */}
+              {displayedResources.length > 0 && (
+                <RecommendationList resources={displayedResources} title="Sources" />
+              )}
+
+              {/* Thread link */}
+              <button
+                onClick={() => { router.push(`/doubts/${doubt._id}` as Route); onClose?.(); }}
+                className="mt-2 flex items-center gap-1 text-[11px] font-medium text-brand-muted hover:text-brand-cyan transition-colors"
+              >
+                Open full thread
+                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
+              </button>
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-brand-border bg-brand-surface p-4 flex justify-center">
-            <div className="flex items-center gap-2 text-sm text-brand-neutral/70"><Spinner /> Generating AI response...</div>
+          <div className="flex items-start gap-3">
+            <AIAvatar />
+            <div className="rounded-2xl rounded-tl-sm border border-brand-border/60 bg-brand-surface2 px-4 py-3.5">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="font-display text-[10px] font-bold uppercase tracking-wider text-brand-accent">Lumora AI</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-brand-muted">
+                <SpinnerIcon className="h-3.5 w-3.5 text-brand-accent" />
+                Searching course material...
+              </div>
+            </div>
           </div>
         )}
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => {
-              router.push(`/doubts/${doubt._id}` as Route);
-              onClose?.();
-            }}
-            className="font-display rounded-full border border-brand-link/40 px-4 py-2 text-xs font-medium text-brand-link transition-all duration-150 hover:bg-brand-link/10"
-          >
-            Open full thread →
-          </button>
-        </div>
-
-        {displayedResources.length > 0 ? (
-          <details
-            className="rounded-xl border border-brand-accent/20 bg-brand-bg open:border-brand-accent/40"
-            open={displayedResources.some((resource) => resource.type === "video")}
-          >
-            <summary className="cursor-pointer select-none px-4 py-3 text-xs font-semibold text-brand-neutral/70 hover:text-brand-accent transition-colors">
-              {displayedResources.some((resource) => resource.type === "video")
-                ? "📺 Video Lecture Found"
-                : "📚 Recommended Resources"}{" "}
-              ({displayedResources.length})
-            </summary>
-            <div className="border-t border-brand-accent/10 px-4 pb-4 pt-3">
-              <RecommendationList resources={displayedResources} title="" />
-            </div>
-          </details>
-        ) : null}
       </div>
     );
   };
 
-  // Additional states for interactive Chatbot Widget mode
+  /* ════════════════════════════════════════════════════════════════
+     WIDGET mode
+  ════════════════════════════════════════════════════════════════ */
   const [activeWidgetDoubt, setActiveWidgetDoubt] = useState<DoubtDetail | null>(null);
   const [widgetInput, setWidgetInput] = useState("");
   const [widgetReplying, setWidgetReplying] = useState(false);
@@ -404,24 +427,13 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error ?? "Failed to submit feedback.");
-
       setActiveWidgetDoubt(prev => {
         if (!prev) return null;
-        const tempFeedback = {
-          _id: `temp-feedback-${Date.now()}`,
-          doubtId: prev._id,
-          isHelpful,
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-        return {
-          ...prev,
-          feedback: [...(prev.feedback ?? []), tempFeedback]
-        };
+        return { ...prev, feedback: [...(prev.feedback ?? []), { _id: `temp-${Date.now()}`, doubtId: prev._id, isHelpful, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }] };
       });
-      toast.success(isHelpful ? "👍 Glad it helped!" : "👎 Feedback noted. Consider escalating.");
+      toast.success(isHelpful ? "👍 Glad it helped!" : "👎 Feedback noted.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to submit feedback.");
+      toast.error(err instanceof Error ? err.message : "Failed.");
     } finally {
       setWidgetFeedbackLoading(false);
     }
@@ -438,11 +450,10 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error ?? "Failed to escalate.");
-
       setActiveWidgetDoubt(payload.data);
       toast.success("🚀 Escalated to a human mentor!");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to escalate.");
+      toast.error(err instanceof Error ? err.message : "Failed.");
     } finally {
       setWidgetEscalateLoading(false);
     }
@@ -451,13 +462,10 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
   const handleWidgetSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!widgetInput.trim() || widgetDoubtLoading) return;
-
     const userQuery = widgetInput.trim();
     setWidgetInput("");
     setWidgetDoubtLoading(true);
-
     try {
-      // 1. Create the doubt
       const res = await fetch("/api/doubts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -465,13 +473,8 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       });
       const payload = await res.json();
       if (!res.ok) throw new Error(payload.error ?? "Failed to create doubt.");
-
       const newDoubt = payload.data as DoubtDetail;
-      
-      // Set active widget doubt immediately (optimistic transition)
       setActiveWidgetDoubt(newDoubt);
-
-      // 2. Trigger AI answer generation
       const aiRes = await fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -479,7 +482,6 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       });
       const aiPayload = await aiRes.json();
       if (!aiRes.ok) throw new Error(aiPayload.error ?? "AI response failed.");
-
       setActiveWidgetDoubt(prev => prev ? { ...prev, aiResponse: aiPayload.data } : null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something went wrong.");
@@ -492,12 +494,9 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
   const handleWidgetFollowUp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeWidgetDoubt || !widgetInput.trim() || widgetReplying) return;
-
     const userMsg = widgetInput.trim();
     setWidgetInput("");
     setWidgetReplying(true);
-
-    // Optimistically push the follow-up message to client state
     const tempReply = {
       _id: "temp-" + Date.now(),
       mentorId: user?.id ?? "student-id",
@@ -507,15 +506,7 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
-
-    setActiveWidgetDoubt(prev => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        mentorReplies: [...(prev.mentorReplies ?? []), tempReply]
-      };
-    });
-
+    setActiveWidgetDoubt(prev => prev ? { ...prev, mentorReplies: [...(prev.mentorReplies ?? []), tempReply] } : null);
     try {
       const response = await fetch("/api/mentor/reply", {
         method: "POST",
@@ -524,7 +515,6 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Failed to send follow-up.");
-
       setActiveWidgetDoubt(payload.data);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to get reply.");
@@ -533,39 +523,37 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
     }
   };
 
-  /* ════════════════════════════════════════════════════════════════════
-     WIDGET mode — compact single-column conversational viewport
-  ════════════════════════════════════════════════════════════════════ */
   if (mode === "widget") {
     return (
-      <div className="flex flex-col h-full w-full overflow-hidden bg-brand-surface">
-        {/* Header Widget */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-brand-border bg-brand-surface/90 backdrop-blur-sm">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🤖</span>
+      <div className="flex flex-col h-full w-full overflow-hidden">
+        {/* Widget Header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-brand-border/50 bg-brand-surface/90 backdrop-blur-sm shrink-0">
+          <div className="flex items-center gap-2.5">
+            <AIAvatar size="md" />
             <div>
-              <h4 className="font-display text-sm font-semibold text-brand-text">AI Tutor</h4>
-              <p className="text-[10px] text-brand-success font-medium flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-brand-success animate-ping"></span> Active
+              <h4 className="font-display text-sm font-semibold text-brand-text leading-none">Lumora AI</h4>
+              <p className="text-[10px] text-brand-success font-medium flex items-center gap-1 mt-0.5">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-success opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-brand-success" />
+                </span>
+                RAG-powered · Live
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {activeWidgetDoubt && (
               <button
-                onClick={() => {
-                  setActiveWidgetDoubt(null);
-                  setWidgetInput("");
-                }}
-                className="text-[10px] font-semibold bg-brand-bg hover:bg-brand-border text-brand-accent px-2.5 py-1 rounded-full border border-brand-border transition"
+                onClick={() => { setActiveWidgetDoubt(null); setWidgetInput(""); }}
+                className="text-[10px] font-semibold bg-brand-surface2 hover:bg-brand-border text-brand-muted hover:text-brand-text px-2.5 py-1 rounded-full border border-brand-border transition-all"
               >
-                + New Chat
+                + New
               </button>
             )}
             <button
               onClick={onClose}
               aria-label="Close chat"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-brand-neutral/50 transition-colors duration-150 hover:bg-brand-border hover:text-brand-text"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-brand-muted hover:bg-brand-border/50 hover:text-brand-text transition-colors"
             >
               <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -574,171 +562,142 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
           </div>
         </div>
 
-        {/* Scrollable Conversation Stream */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin">
+        {/* Scrollable area */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {!activeWidgetDoubt ? (
-            /* Fresh Greeting state */
+            /* Welcome state */
             <div className="flex flex-col items-center justify-center h-full text-center px-4 py-8">
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-accent/15 border border-brand-accent/30 text-2xl shadow-sm">
-                💬
+              <div className="mb-4 h-14 w-14 overflow-hidden rounded-2xl ring-2 ring-brand-accent/30">
+                <Image src="/assets/lumora-logo.png" alt="Lumora" width={56} height={56} className="object-cover w-full h-full" />
               </div>
-              <h3 className="font-display text-base font-bold text-brand-text">
-                Ask me anything
-              </h3>
-              <p className="mt-2 text-xs text-brand-neutral/60 max-w-[200px] leading-relaxed">
-                Type your doubt below. I will search the course study materials to generate an instant response.
+              <h3 className="font-display text-base font-bold text-brand-text">Ask Lumora anything</h3>
+              <p className="mt-2 text-xs text-brand-muted max-w-[200px] leading-relaxed">
+                I&apos;ll search your course material to give accurate, grounded answers.
               </p>
+              <div className="mt-6 flex flex-wrap gap-2 justify-center">
+                {["What is RAG?", "Explain binary search", "How does JWT work?"].map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => setWidgetInput(s)}
+                    className="rounded-full border border-brand-border bg-brand-surface px-3 py-1.5 text-[10px] text-brand-muted hover:border-brand-accent/30 hover:text-brand-text transition-all"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
-            /* Active Thread Conversation */
+            /* Active conversation */
             <div className="space-y-4 pb-2">
-              {/* 1. Student Initial Question */}
-              <div className="flex flex-col items-end gap-1">
-                <div className="max-w-[85%] rounded-xl rounded-tr-sm bg-brand-bg border border-brand-border px-3.5 py-2.5">
-                  <p className="text-xs leading-relaxed text-brand-neutral/90">
-                    {activeWidgetDoubt.description}
-                  </p>
+              {/* Student question */}
+              <div className="flex justify-end">
+                <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-brand-accent/20 bg-brand-accent/10 px-3.5 py-2.5">
+                  <p className="text-xs leading-relaxed text-brand-text">{activeWidgetDoubt.description}</p>
                 </div>
               </div>
 
-              {/* 2. AI Initial Answer */}
+              {/* AI answer */}
               {activeWidgetDoubt.aiResponse ? (
-                <div className="flex flex-col items-start gap-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-semibold text-brand-accent">AI Tutor</span>
+                <div className="flex items-start gap-2">
+                  <AIAvatar />
+                  <div className="flex-1 min-w-0">
+                    <div className="rounded-2xl rounded-tl-sm border border-brand-border/50 bg-brand-surface2 px-3.5 py-3">
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="font-display text-[10px] font-bold uppercase tracking-wider text-brand-accent">Lumora AI</span>
+                        <ConfidenceBadge score={activeWidgetDoubt.aiResponse.confidenceScore} />
+                      </div>
+                      <div className="prose prose-sm prose-invert max-w-none text-[11px] leading-relaxed text-brand-muted">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {activeWidgetDoubt.aiResponse.answer}
+                        </ReactMarkdown>
+                      </div>
+
+                      {/* Compact feedback */}
+                      <div className="mt-3 flex items-center gap-1.5 flex-wrap border-t border-brand-border/30 pt-2.5">
+                        {activeWidgetDoubt.feedback && activeWidgetDoubt.feedback.length > 0 ? (
+                          <span className="text-[9px] font-semibold text-brand-success bg-brand-success/10 border border-brand-success/20 rounded-full px-2 py-0.5">
+                            {activeWidgetDoubt.feedback[activeWidgetDoubt.feedback.length - 1].isHelpful ? "✅ Helpful" : "❌ Not Helpful"}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="text-[9px] text-brand-muted/60">Helpful?</span>
+                            <button onClick={() => void handleWidgetFeedback(true)} disabled={widgetFeedbackLoading}
+                              className="rounded-full border border-brand-success/30 bg-brand-success/8 px-2 py-0.5 text-[9px] font-medium text-brand-success hover:bg-brand-success/15 transition disabled:opacity-50">👍</button>
+                            <button onClick={() => void handleWidgetFeedback(false)} disabled={widgetFeedbackLoading}
+                              className="rounded-full border border-brand-border px-2 py-0.5 text-[9px] font-medium text-brand-muted hover:border-brand-danger/30 hover:text-brand-danger transition disabled:opacity-50">👎</button>
+                          </>
+                        )}
+                        <span className="text-brand-border/80 text-[9px]">·</span>
+                        <button
+                          onClick={handleWidgetEscalate}
+                          disabled={widgetEscalateLoading || activeWidgetDoubt.status === "escalated" || activeWidgetDoubt.status === "mentor_replied"}
+                          className={`text-[9px] font-medium transition ${(activeWidgetDoubt.status === "escalated" || activeWidgetDoubt.status === "mentor_replied") ? 'text-brand-muted/40' : 'text-brand-cyan hover:underline'}`}
+                        >
+                          {(activeWidgetDoubt.status === "escalated" || activeWidgetDoubt.status === "mentor_replied") ? "✅ Escalated" : widgetEscalateLoading ? "⏳..." : "🚀 Ask mentor"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Resources */}
+                    {activeWidgetDoubt.aiResponse.recommendedResources?.length > 0 && (
+                      <div className="mt-2">
+                        <RecommendationList resources={activeWidgetDoubt.aiResponse.recommendedResources} title="Sources" />
+                      </div>
+                    )}
                   </div>
-                  <div className="w-full max-w-[85%] rounded-xl rounded-tl-sm border border-brand-accent/20 bg-brand-accent/5 px-3.5 py-2.5 shadow-sm">
-                    <div className="prose prose-sm prose-invert max-w-none text-xs leading-relaxed text-brand-neutral/90">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {activeWidgetDoubt.aiResponse.answer}
-                      </ReactMarkdown>
-                    </div>
-
-                    {/* Compact Actions: Feedback & Escalate */}
-                    <div className="mt-3 flex items-center gap-2 border-t border-brand-accent/10 pt-2 flex-wrap text-[10px]">
-                      {activeWidgetDoubt.feedback && activeWidgetDoubt.feedback.length > 0 ? (
-                        <span className="text-[9px] font-semibold text-brand-success bg-brand-success/15 border border-brand-success/30 rounded-full px-2 py-0.5">
-                          {activeWidgetDoubt.feedback[activeWidgetDoubt.feedback.length - 1].isHelpful ? "✅ Helpful" : "❌ Not Helpful"}
-                        </span>
-                      ) : (
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleWidgetFeedback(true)}
-                            disabled={widgetFeedbackLoading}
-                            className="rounded-full border border-brand-success/35 bg-brand-success/10 px-2 py-0.5 text-[9px] font-medium text-brand-success hover:bg-brand-success/20 transition disabled:opacity-50"
-                          >
-                            👍 Helpful
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleWidgetFeedback(false)}
-                            disabled={widgetFeedbackLoading}
-                            className="rounded-full border border-brand-border bg-brand-bg px-2 py-0.5 text-[9px] font-medium text-brand-neutral/70 hover:border-brand-accent/40 hover:text-brand-accent transition disabled:opacity-50"
-                          >
-                            👎 Not helpful
-                          </button>
-                        </div>
-                      )}
-                      
-                      <span className="text-brand-neutral/35 text-[9px]">|</span>
-
-                      <button
-                        type="button"
-                        onClick={handleWidgetEscalate}
-                        disabled={widgetEscalateLoading || activeWidgetDoubt.status === "escalated" || activeWidgetDoubt.status === "mentor_replied"}
-                        className={`text-[9px] font-medium transition ${
-                          (activeWidgetDoubt.status === "escalated" || activeWidgetDoubt.status === "mentor_replied")
-                            ? 'text-brand-neutral/40' 
-                            : 'text-brand-link hover:underline'
-                        }`}
-                      >
-                        {(activeWidgetDoubt.status === "escalated" || activeWidgetDoubt.status === "mentor_replied") 
-                          ? "✅ Escalated" 
-                          : widgetEscalateLoading 
-                            ? "⏳ Escalating..." 
-                            : "🚀 Escalate to Mentor"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* RAG Suggested Video & Documentation Resources */}
-                  {activeWidgetDoubt.aiResponse.recommendedResources && activeWidgetDoubt.aiResponse.recommendedResources.length > 0 && (
-                    <div className="mt-2 w-full max-w-[85%]">
-                      <RecommendationList
-                        resources={activeWidgetDoubt.aiResponse.recommendedResources}
-                        title="Suggested Resources"
-                      />
-                    </div>
-                  )}
                 </div>
               ) : (
-                /* Initial loading response */
-                <div className="flex flex-col items-start gap-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-semibold text-brand-accent">AI Tutor</span>
-                  </div>
-                  <div className="w-fit rounded-xl rounded-tl-sm border border-brand-accent/20 bg-brand-accent/5 px-4 py-3 flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-accent animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-accent animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-accent animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                /* Loading */
+                <div className="flex items-start gap-2">
+                  <AIAvatar />
+                  <div className="rounded-2xl rounded-tl-sm border border-brand-border/50 bg-brand-surface2 px-3.5 py-3">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-display text-[10px] font-bold uppercase tracking-wider text-brand-accent">Lumora AI</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-brand-muted">
+                      <SpinnerIcon className="h-3 w-3 text-brand-accent" />
+                      Searching course material...
+                    </div>
                   </div>
                 </div>
               )}
 
-              {/* 3. Follow-up Replies inside the thread */}
+              {/* Follow-up replies */}
               {activeWidgetDoubt.mentorReplies?.map((reply) => {
                 const isStudent = reply.authorRole === "student";
                 const isBot = reply.mentorName === "Learning Assistant" || reply.mentorId === "000000000000000000000000";
-
                 return isStudent ? (
-                  <div key={reply._id} className="flex flex-col items-end gap-1">
-                    <div className="max-w-[85%] rounded-xl rounded-tr-sm bg-brand-bg border border-brand-border px-3.5 py-2.5">
-                      <p className="text-xs leading-relaxed text-brand-neutral/90">
-                        {reply.message}
-                      </p>
+                  <div key={reply._id} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl rounded-tr-sm border border-brand-accent/20 bg-brand-accent/10 px-3.5 py-2.5">
+                      <p className="text-xs leading-relaxed text-brand-text">{reply.message}</p>
                     </div>
                   </div>
                 ) : (
-                  <div key={reply._id} className="flex flex-col items-start gap-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className={`text-[10px] font-semibold ${isBot ? "text-brand-accent" : "text-brand-link"}`}>
-                        {isBot ? "AI Assistant" : reply.mentorName}
-                      </span>
-                    </div>
-                    <div className={`w-full max-w-[85%] rounded-xl rounded-tl-sm border px-3.5 py-2.5 shadow-sm ${
-                      isBot ? "border-brand-accent/20 bg-brand-accent/5" : "border-brand-link/20 bg-brand-link/5"
-                    }`}>
-                      <div className="prose prose-sm prose-invert max-w-none text-xs leading-relaxed text-brand-neutral/90">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                          {reply.message}
-                        </ReactMarkdown>
+                  <div key={reply._id} className="flex items-start gap-2">
+                    <AIAvatar />
+                    <div className={`flex-1 max-w-[85%] rounded-2xl rounded-tl-sm border px-3.5 py-2.5 ${isBot ? "border-brand-border/50 bg-brand-surface2" : "border-brand-cyan/20 bg-brand-cyan/5"}`}>
+                      <p className={`font-display text-[10px] font-bold uppercase tracking-wider mb-1.5 ${isBot ? "text-brand-accent" : "text-brand-cyan"}`}>
+                        {isBot ? "AI Tutor" : reply.mentorName}
+                      </p>
+                      <div className="prose prose-sm prose-invert max-w-none text-[11px] leading-relaxed text-brand-muted">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{reply.message}</ReactMarkdown>
                       </div>
+                      {(reply.recommendedResources?.length ?? 0) > 0 && (
+                        <div className="mt-2">
+                          <RecommendationList resources={reply.recommendedResources ?? []} title="Sources" />
+                        </div>
+                      )}
                     </div>
-
-                    {/* RAG Suggested Video & Documentation Resources for AI Follow-ups */}
-                    {reply.recommendedResources && reply.recommendedResources.length > 0 && (
-                      <div className="mt-2 w-full max-w-[85%]">
-                        <RecommendationList
-                          resources={reply.recommendedResources}
-                          title="Suggested Resources"
-                        />
-                      </div>
-                    )}
                   </div>
                 );
               })}
 
-              {/* 4. Widget Follow-up generating/replying indicator */}
+              {/* Follow-up generating */}
               {widgetReplying && (
-                <div className="flex flex-col items-start gap-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-semibold text-brand-accent">AI Assistant</span>
-                  </div>
-                  <div className="w-fit rounded-xl rounded-tl-sm border border-brand-accent/20 bg-brand-accent/5 px-4 py-3 flex items-center gap-1">
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-accent animate-bounce" style={{ animationDelay: '0ms' }}></span>
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-accent animate-bounce" style={{ animationDelay: '150ms' }}></span>
-                    <span className="h-1.5 w-1.5 rounded-full bg-brand-accent animate-bounce" style={{ animationDelay: '300ms' }}></span>
+                <div className="flex items-start gap-2">
+                  <AIAvatar />
+                  <div className="rounded-2xl rounded-tl-sm border border-brand-border/50 bg-brand-surface2 px-3.5 py-3">
+                    <TypingDots />
                   </div>
                 </div>
               )}
@@ -746,142 +705,125 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
           )}
         </div>
 
-        {/* Input Bar */}
-        <div className="p-3 border-t border-brand-border bg-brand-surface">
+        {/* Input bar */}
+        <div className="shrink-0 border-t border-brand-border/50 bg-brand-surface/90 p-3">
           <form
             onSubmit={!activeWidgetDoubt ? handleWidgetSubmit : handleWidgetFollowUp}
-            className="flex items-center gap-2 bg-brand-bg border border-brand-border rounded-xl px-3 py-1.5 focus-within:border-brand-accent/50 transition-colors"
+            className="flex items-end gap-2 rounded-xl border border-brand-border/60 bg-brand-bg/50 px-3 py-2 focus-within:border-brand-accent/40 transition-colors"
           >
             <input
               type="text"
               value={widgetInput}
               onChange={(e) => setWidgetInput(e.target.value)}
-              placeholder="Type your message..."
+              placeholder={activeWidgetDoubt ? "Ask a follow-up..." : "Type your question..."}
               disabled={widgetDoubtLoading || widgetReplying}
-              className="flex-1 bg-transparent text-xs text-brand-text placeholder:text-brand-neutral/40 focus:outline-none disabled:opacity-50"
+              className="flex-1 !bg-transparent !border-none !rounded-none !px-0 !py-0 text-xs !outline-none disabled:opacity-50"
+              style={{ boxShadow: 'none' }}
             />
             <button
               type="submit"
               disabled={!widgetInput.trim() || widgetDoubtLoading || widgetReplying}
-              className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-text text-brand-bg hover:brightness-90 transition disabled:opacity-30"
+              className="shrink-0 flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand-accent to-brand-accent-2 text-white hover:shadow-glow-sm transition-all disabled:opacity-30 disabled:cursor-not-allowed"
             >
               {widgetDoubtLoading || widgetReplying ? (
-                <span className="h-2 w-2 rounded-full bg-brand-bg animate-pulse"></span>
+                <SpinnerIcon className="h-3.5 w-3.5" />
               ) : (
-                <span className="text-xs font-bold leading-none">↑</span>
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+                </svg>
               )}
             </button>
           </form>
-          <p className="text-[9px] text-brand-neutral/40 text-center mt-2 leading-none">
-            AI Tutor can make mistakes. Verify important info.
-          </p>
+          <p className="text-[9px] text-brand-muted/30 text-center mt-1.5">Lumora may make mistakes. Verify important info.</p>
         </div>
       </div>
     );
   }
 
-  /* ════════════════════════════════════════════════════════════════════
-     PAGE mode — vertical layout with bottom input
-  ════════════════════════════════════════════════════════════════════ */
+  /* ════════════════════════════════════════════════════════════════
+     PAGE mode
+  ════════════════════════════════════════════════════════════════ */
   return (
-    <div className="flex flex-col gap-6 max-w-5xl mx-auto">
-      {/* History Area */}
-      <section className="space-y-6">
-        <div className="rounded-2xl border border-brand-border bg-brand-surface p-6 shadow-panel">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-brand-link/30 bg-brand-link/10">
-              <span className="font-display text-xs font-bold text-brand-link">AI</span>
-            </div>
-            <div>
-              <p className="text-xs text-brand-neutral/60">Tutor response</p>
-              <h3 className="font-display text-lg font-semibold text-brand-text">
-                Chat History
-              </h3>
+    <div className="flex flex-col min-h-full">
+      {/* Messages area */}
+      <div className="flex-1 space-y-8 px-4 py-6 sm:px-6">
+        {historyLoading ? (
+          <div className="flex items-center justify-center py-20">
+            <div className="flex flex-col items-center gap-3">
+              <SpinnerIcon className="h-6 w-6 text-brand-accent" />
+              <p className="text-sm text-brand-muted animate-pulse">Loading your threads...</p>
             </div>
           </div>
-
-          <div className="space-y-8">
-            {historyLoading ? (
-              <div className="flex justify-center p-6"><Spinner /></div>
-            ) : history.length > 0 ? (
-              history.map((doubt) => <ChatItem key={doubt._id} doubt={doubt} />)
-            ) : (
-              <p className="text-sm leading-7 text-brand-neutral/60 text-center py-10">
-                No previous doubts yet. Start the conversation below!
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Bottom — input */}
-      <section className="rounded-2xl border border-brand-border bg-brand-surface p-6 shadow-panel">
-        <div className="space-y-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-brand-accent/30 bg-brand-accent/10">
-              <span className="font-display text-sm font-bold text-brand-accent">S</span>
-            </div>
-            <div>
-              <p className="text-xs text-brand-neutral/60">Student question</p>
-              <h3 className="font-display text-lg font-semibold text-brand-text">
-                Ask your doubt
-              </h3>
-              {user ? (
-                <p className="mt-0.5 text-xs text-brand-neutral/60">
-                  Signed in as {user.name} ({user.email})
-                </p>
-              ) : null}
-            </div>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="description"
-                className="mb-2 block text-sm font-medium text-brand-neutral/80"
-              >
-                What is your doubt?
-              </label>
-              <textarea
-                id="description"
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSubmit(e as unknown as React.FormEvent<HTMLFormElement>);
-                  }
-                }}
-                placeholder="Explain what you're trying to achieve, what you've tried, and exactly where you're getting stuck. The more detail you provide, the better the AI can help!"
-                className="!min-h-56"
-                required
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading || authLoading || !user}
-              className="font-display inline-flex items-center gap-2 rounded-full bg-brand-accent px-6 py-3 text-sm font-semibold text-brand-bg transition-all duration-150 hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Spinner />
-                  Generating answer...
-                </>
-              ) : authLoading ? (
-                "Loading session..."
-              ) : (
-                "Ask AI Tutor"
-              )}
-            </button>
-          </form>
-          {error ? (
-            <p className="rounded-lg border border-brand-accent/30 bg-brand-accent/10 px-4 py-2.5 text-sm text-brand-accent">
-              {error}
+        ) : history.length > 0 ? (
+          history.map((doubt) => <ChatItem key={doubt._id} doubt={doubt} />)
+        ) : (
+          <div className="flex flex-col items-center justify-center py-20 text-center">
+              <div className="mb-4 h-16 w-16 overflow-hidden rounded-2xl ring-2 ring-brand-accent/30 mx-auto">
+                <Image src="/assets/lumora-logo.png" alt="Lumora" width={64} height={64} className="object-cover w-full h-full" />
+              </div>
+            <h3 className="font-display text-lg font-bold text-brand-text">Ready to illuminate your learning?</h3>
+            <p className="mt-2 text-sm text-brand-muted max-w-xs">
+              Ask your first question below. I&apos;ll search your course material for the most accurate answer.
             </p>
-          ) : null}
-        </div>
-      </section>
-      <div ref={bottomRef} />
+          </div>
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Pinned input */}
+      <div className="sticky bottom-0 border-t border-brand-border/50 bg-brand-bg/95 backdrop-blur-md px-4 py-4 sm:px-6">
+        <form onSubmit={handleSubmit} className="mx-auto max-w-3xl">
+          <div className={`relative rounded-2xl border transition-all duration-200 ${loading ? 'border-brand-accent/30 bg-brand-surface/80' : 'border-brand-border/60 bg-brand-surface/60 focus-within:border-brand-accent/40 focus-within:bg-brand-surface/80'}`}>
+            <textarea
+              ref={textareaRef}
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSubmit(e as unknown as React.FormEvent<HTMLFormElement>);
+                }
+              }}
+              placeholder="Ask a question about your course... (Enter to send, Shift+Enter for new line)"
+              className="!w-full !bg-transparent !border-none !rounded-2xl !px-4 !py-3.5 !pr-20 !min-h-[56px] max-h-[200px] resize-none text-sm !outline-none placeholder:text-brand-muted/40"
+              style={{ boxShadow: 'none', height: 'auto' }}
+              disabled={loading || authLoading || !user}
+              rows={1}
+            />
+
+            {/* Send button */}
+            <div className="absolute bottom-2.5 right-2.5 flex items-center gap-2">
+              {description.length > 0 && (
+                <span className="text-[10px] text-brand-muted/40">{description.length}</span>
+              )}
+              <button
+                type="submit"
+                disabled={loading || authLoading || !user || !description.trim()}
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-accent to-brand-accent-2 text-white shadow-glow-sm hover:shadow-glow transition-all duration-200 disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                {loading ? <SpinnerIcon className="h-4 w-4" /> : (
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14M12 5l7 7-7 7" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="mt-2 animate-fade-in rounded-xl border border-brand-danger/30 bg-brand-danger/8 px-4 py-2.5">
+              <p className="text-xs text-brand-danger">{error}</p>
+            </div>
+          )}
+
+          {!user && !authLoading && (
+            <p className="mt-2 text-center text-xs text-brand-muted">
+              <a href="/login" className="text-brand-accent hover:underline">Sign in</a> to ask questions
+            </p>
+          )}
+        </form>
+      </div>
     </div>
   );
 }

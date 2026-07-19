@@ -10,7 +10,24 @@ export const metadata: Metadata = {
 		default: 'Lumora',
 		template: '%s | Lumora',
 	},
-	description: 'Your Intelligent Learning Companion.',
+	description: 'Your Intelligent Learning Companion. AI-powered RAG that delivers accurate, course-grounded answers.',
+	icons: {
+		icon: '/assets/lumora-logo.png',
+		apple: '/assets/lumora-logo.png',
+		shortcut: '/assets/lumora-logo.png',
+	},
+	openGraph: {
+		title: 'Lumora — Your Intelligent Learning Companion',
+		description: 'AI-powered RAG that delivers accurate, course-grounded answers.',
+		images: [{ url: '/assets/lumora-logo.png', width: 1080, height: 1080 }],
+		type: 'website',
+	},
+	twitter: {
+		card: 'summary_large_image',
+		title: 'Lumora — Your Intelligent Learning Companion',
+		description: 'AI-powered RAG that delivers accurate, course-grounded answers.',
+		images: ['/assets/lumora-logo.png'],
+	},
 };
 
 
