@@ -15,7 +15,7 @@
 
 <br/>
 
-![Hero Screenshot](../public/assets/hero-screenshot-placeholder.png)
+<img width="1910" height="910" alt="image" src="https://github.com/user-attachments/assets/332de23a-cf49-47a2-8006-8931ae14853f" />
 
 <br/>
 
@@ -34,9 +34,6 @@ Hackathon Submission
 
 <br/>
 
-<div align="center">
-  <img src="../public/assets/problem-illustration-placeholder.png" alt="Problem Illustration" width="600" />
-</div>
 
 <br/>
 
@@ -97,22 +94,25 @@ Hackathon Submission
 
 <div align="center">
 
-![Landing Page](../public/assets/landing-screenshot-placeholder.png)  
+<img width="1910" height="910" alt="image" src="https://github.com/user-attachments/assets/d1e0043f-4991-465e-be94-b11aa6a7044b" />
 *Clean startup pitch & feature showcase.*
 
 <br/>
 
-![Dashboard](../public/assets/workspace-screenshot-placeholder.png)  
+<img width="1908" height="1000" alt="image" src="https://github.com/user-attachments/assets/e49294ab-7bb9-4bac-9a29-1ddff4a9b9c4" />
+
 *Student Workspace & History.*
 
 <br/>
 
-![AI Chat](../public/assets/chat-screenshot-placeholder.png)  
+<img width="1905" height="985" alt="image" src="https://github.com/user-attachments/assets/a4cd612d-f286-437e-a34f-a2642dec0d24" />
+
 *Grounded Chat with Timestamp Cards.*
 
 <br/>
 
-![Mentor Dashboard](../public/assets/mentor-screenshot-placeholder.png)  
+<img width="1912" height="997" alt="image" src="https://github.com/user-attachments/assets/48fe7673-94a4-43d9-89dc-21b19515058d" />
+
 *Real-time Mentor Escalation Queue.*
 
 </div>
