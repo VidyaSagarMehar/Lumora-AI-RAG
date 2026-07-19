@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import Link from 'next/link';
 
 export default function AuthLayout({
   children,
@@ -17,12 +18,12 @@ export default function AuthLayout({
         <div className="absolute bottom-1/4 right-1/4 h-48 w-48 rounded-full bg-brand-cyan/10 blur-[60px] animate-float" style={{ animationDelay: '2s' }} />
 
         {/* Top — Logo */}
-        <div className="relative flex items-center gap-3">
+        <Link href="/" className="relative flex items-center gap-3">
           <div className="relative h-10 w-10 shrink-0">
             <Image src="/assets/lumora-logo.png" alt="Lumora" width={40} height={40} className="rounded-xl object-cover" />
           </div>
           <span className="font-display text-2xl font-bold gradient-text">Lumora</span>
-        </div>
+        </Link>
 
         {/* Middle — Hero text */}
         <div className="relative space-y-6">
@@ -60,12 +61,12 @@ export default function AuthLayout({
       {/* Right Panel — Form */}
       <div className="flex flex-1 flex-col items-center justify-center px-4 py-12 sm:px-8">
         {/* Mobile logo */}
-        <div className="lg:hidden flex items-center gap-2.5 mb-8">
+        <Link href="/" className="lg:hidden flex items-center gap-2.5 mb-8">
           <div className="h-8 w-8 shrink-0">
             <Image src="/assets/lumora-logo.png" alt="Lumora" width={32} height={32} className="rounded-lg object-cover" />
           </div>
           <span className="font-display text-xl font-bold gradient-text">Lumora</span>
-        </div>
+        </Link>
         {children}
       </div>
     </div>
