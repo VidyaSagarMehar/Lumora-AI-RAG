@@ -17,6 +17,7 @@ export type ContentChunk = {
   endTime?: string;
   chunkIndex: number;
   embeddingId: string;
+  embedding?: number[];
 };
 
 export type RecommendedResource = {
@@ -27,6 +28,7 @@ export type RecommendedResource = {
   tags: string[];
   embeddingId: string;
   score: number;
+  topic?: string;
   startTime?: string;
   endTime?: string;
   videoId?: string;

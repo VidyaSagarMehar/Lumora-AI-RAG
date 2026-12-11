@@ -62,7 +62,7 @@ export default function AdminIngestPage() {
         throw new Error(data.error || "Failed to ingest content.");
       }
 
-      toast.success("✅ Content ingested successfully and synced to Qdrant!");
+      toast.success("✅ Content ingested successfully and indexed in MongoDB!");
       setTitle("");
       setContent("");
       setUrl("");

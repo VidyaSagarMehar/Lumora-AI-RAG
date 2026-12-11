@@ -7,6 +7,7 @@ const contentChunkSchema = new Schema({
   endTime: { type: String },
   chunkIndex: { type: Number, required: true },
   embeddingId: { type: String, required: true },
+  embedding: { type: [Number], default: [] },
 });
 
 const contentSchema = new Schema(

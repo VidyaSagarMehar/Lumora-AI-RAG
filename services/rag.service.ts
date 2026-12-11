@@ -7,11 +7,6 @@ import {
   OPENAI_EMBEDDING_MODEL,
   getOpenAIClient,
 } from "@/lib/openai";
-import {
-  ensureQdrantCollection,
-  getQdrantClient,
-  QDRANT_COLLECTION,
-} from "@/lib/qdrant";
 import type { RecommendedResource } from "@/types";
 
 const RAG_CONFIDENCE_THRESHOLD = 0.45;
@@ -20,7 +15,6 @@ const BOT_MENTOR_ID = "000000000000000000000000";
 
 export async function generateAIResponseForDoubt(doubtId: string) {
   await connectToDatabase();
-  await ensureQdrantCollection();
 
   const openai = getOpenAIClient();
 
@@ -279,72 +273,87 @@ async function createEmbedding(input: string) {
 }
 
 // =========================================================
-// Semantic Search in Qdrant
+// Semantic Search in MongoDB
 // =========================================================
 
-async function searchSimilarContent(embedding: number[]) {
-  const qdrantClient = getQdrantClient();
-
-  const results = await qdrantClient.search(QDRANT_COLLECTION, {
-    vector: embedding,
-    limit: 5,
-    with_payload: true,
-  });
-
-  const mapped = results.map((item) => {
-    const payload = item.payload as {
-      title?: string;
-      content?: string;
-      tags?: string[];
-      url?: string;
-      type?: string;
-      embeddingId?: string;
-      startTime?: string;
-      endTime?: string;
-      topic?: string;
-      videoId?: string;
-      channelName?: string;
-      thumbnailUrl?: string;
-    };
-
-    return {
-      title: payload.title ?? "Untitled resource",
-      content: payload.content ?? "",
-      url: payload.url ?? undefined,
-      type: payload.type as any,
-      tags: payload.tags ?? [],
-      embeddingId:
-        payload.embeddingId ?? String(item.id ?? crypto.randomUUID()),
-      score: item.score ?? 0,
-      startTime: payload.startTime,
-      endTime: payload.endTime,
-      videoId: payload.videoId,
-      channelName: payload.channelName,
-      thumbnailUrl: payload.thumbnailUrl,
-    } satisfies RecommendedResource;
-  });
-
-  // =========================================================
-  // Fallback MongoDB Content
-  // =========================================================
-
-  if (mapped.length > 0) {
-    return mapped;
+function cosineSimilarity(a: number[], b: number[]): number {
+  if (a.length === 0 || a.length !== b.length) {
+    return 0;
   }
+
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+
+  for (let i = 0; i < a.length; i++) {
+    const va = a[i];
+    const vb = b[i];
+    dot += va * vb;
+    normA += va * va;
+    normB += vb * vb;
+  }
+
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dot / denom;
+}
+
+async function searchSimilarContent(embedding: number[]): Promise<RecommendedResource[]> {
+  const contents = await Content.find({}, { rawContent: 0 }).lean();
+
+  const scoredChunks: RecommendedResource[] = [];
+
+  for (const item of contents) {
+    const chunks = item.chunks ?? [];
+    for (const chunk of chunks) {
+      const chunkVector = chunk.embedding;
+      if (!Array.isArray(chunkVector) || chunkVector.length !== embedding.length) {
+        continue;
+      }
+
+      const score = cosineSimilarity(embedding, chunkVector);
+      scoredChunks.push({
+        title: item.title ?? "Untitled resource",
+        content: chunk.text ?? "",
+        url: item.url ?? undefined,
+        type: item.type as RecommendedResource["type"],
+        tags: item.tags ?? [],
+        embeddingId: chunk.embeddingId ?? String(chunk._id ?? crypto.randomUUID()),
+        score,
+        topic: chunk.topic ?? undefined,
+        startTime: chunk.startTime ?? undefined,
+        endTime: chunk.endTime ?? undefined,
+        videoId: item.videoId ?? undefined,
+        channelName: item.channelName ?? undefined,
+        thumbnailUrl: item.thumbnailUrl ?? undefined,
+      });
+    }
+  }
+
+  if (scoredChunks.length > 0) {
+    scoredChunks.sort((a, b) => b.score - a.score);
+    return scoredChunks.slice(0, 5);
+  }
+
+  // =========================================================
+  // Fallback MongoDB Content (if chunks are not yet embedded)
+  // =========================================================
 
   const fallbackContent = await Content.find().limit(5).lean();
 
   return fallbackContent.map((item) => {
-    // If the old format exists, use content, else use rawContent
-    const contentText = "content" in item ? (item as any).content : (item as any).rawContent;
-    
+    const contentText =
+      "content" in item ? (item as any).content : (item as any).rawContent;
+
     return {
       title: item.title,
       content: contentText ?? "",
       url: item.url ?? undefined,
-      type: item.type as any,
+      type: item.type as RecommendedResource["type"],
       tags: item.tags,
-      embeddingId: "embeddingId" in item ? String((item as any).embeddingId) : String(item._id),
+      embeddingId:
+        "embeddingId" in item
+          ? String((item as any).embeddingId)
+          : String(item._id),
       score: 0,
     };
   });
@@ -667,7 +676,6 @@ export async function generateAIResponseForFollowUp(
   studentMessage: string,
 ): Promise<{ answer: string; recommendedResources: RecommendedResource[] }> {
   await connectToDatabase();
-  await ensureQdrantCollection();
 
   const openai = getOpenAIClient();
 

@@ -1,7 +1,6 @@
 import Content from "@/models/Content";
 import { connectToDatabase } from "@/lib/mongodb";
 import { getOpenAIClient, OPENAI_EMBEDDING_MODEL } from "@/lib/openai";
-import { upsertContentPoints } from "@/lib/qdrant";
 import crypto from "crypto";
 import { cleanAndChunkContent, RawChunk } from "./chunking.service";
 import type { ResourceType } from "@/types";
@@ -53,8 +52,7 @@ export async function ingestContent(input: {
 
   const embeddings = embeddingResponse.data.sort((a, b) => a.index - b.index);
 
-  // 3. Prepare Metadata & Qdrant Points
-  const qdrantPoints = [];
+  // 3. Prepare MongoDB Chunk Documents with Embeddings
   const mongoChunks = [];
 
   for (let i = 0; i < rawChunks.length; i++) {
@@ -72,32 +70,11 @@ export async function ingestContent(input: {
       endTime: chunk.endTime,
       chunkIndex: i,
       embeddingId,
-    });
-
-    qdrantPoints.push({
-      id: embeddingId,
-      vector,
-      payload: {
-        title: input.title,
-        content: chunk.text,
-        url: input.url,
-        type: input.type,
-        tags: input.tags || [],
-        embeddingId,
-        topic: chunk.topic,
-        startTime: chunk.startTime,
-        endTime: chunk.endTime,
-        chunkIndex: i,
-        ...(input.youtubeMetadata && {
-          videoId: input.youtubeMetadata.videoId,
-          channelName: input.youtubeMetadata.channelName,
-          thumbnailUrl: input.youtubeMetadata.thumbnailUrl,
-        }),
-      },
+      embedding: vector,
     });
   }
 
-  // 4. Save to MongoDB (Raw + Chunked Metadata)
+  // 4. Save to MongoDB (Raw + Chunked Metadata + Vector Embeddings)
   const newContent = await Content.create({
     title: input.title,
     rawContent: input.content,
@@ -111,11 +88,6 @@ export async function ingestContent(input: {
       thumbnailUrl: input.youtubeMetadata.thumbnailUrl,
     }),
   });
-
-  // 5. Bulk Upsert to Qdrant
-  if (qdrantPoints.length > 0) {
-    await upsertContentPoints(qdrantPoints);
-  }
 
   return newContent;
 }
