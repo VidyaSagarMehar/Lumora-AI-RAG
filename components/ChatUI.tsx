@@ -351,7 +351,7 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
                     <span className="font-display text-[10px] font-bold uppercase tracking-wider text-brand-accent">
                       {isFollowUpAnswer ? "AI Tutor Follow-up" : "Lumora AI"}
                     </span>
-                    {!isFollowUpAnswer && doubt.aiResponse && (
+                    {!isFollowUpAnswer && doubt.aiResponse && doubt.aiResponse.confidenceScore > 0 && (
                       <ConfidenceBadge score={doubt.aiResponse.confidenceScore} />
                     )}
                   </div>
@@ -604,7 +604,9 @@ export function ChatUI({ mode = "page", onClose }: ChatUIProps) {
                     <div className="rounded-2xl rounded-tl-sm border border-brand-border/50 bg-brand-surface2 px-3.5 py-3">
                       <div className="flex items-center gap-2 mb-2">
                         <span className="font-display text-[10px] font-bold uppercase tracking-wider text-brand-accent">Lumora AI</span>
-                        <ConfidenceBadge score={activeWidgetDoubt.aiResponse.confidenceScore} />
+                        {activeWidgetDoubt.aiResponse.confidenceScore > 0 && (
+                          <ConfidenceBadge score={activeWidgetDoubt.aiResponse.confidenceScore} />
+                        )}
                       </div>
                       <div className="prose prose-sm prose-invert max-w-none text-[11px] leading-relaxed text-brand-muted">
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>

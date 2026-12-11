@@ -13,6 +13,34 @@ const RAG_CONFIDENCE_THRESHOLD = 0.45;
 const FOLLOW_UP_RAG_THRESHOLD = 0.22;
 const BOT_MENTOR_ID = "000000000000000000000000";
 
+function isCasualConversation(message: string): boolean {
+  const cleaned = message
+    .toLowerCase()
+    .replace(/[^\w\s']/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) {
+    return false;
+  }
+
+  const withoutGreeting = cleaned
+    .replace(
+      /^(?:hi+|hello+|hey+|hiya|yo|greetings|good\s+(?:morning|afternoon|evening|night))\b\s*/,
+      "",
+    )
+    .replace(/\b(?:there|lumora|ai|bot|assistant|friend)\s*$/, "")
+    .trim();
+
+  if (!withoutGreeting) {
+    return true;
+  }
+
+  return /^(?:how\s+are\s+you(?:\s+(?:doing|today))?|how's\s+it\s+going|what's\s+up|whats\s+up|who\s+are\s+you|what\s+can\s+you\s+do|thanks(?:\s+a\s+lot)?|thank\s+you(?:\s+so\s+much)?|thx|ty|ok|okay|cool|great|awesome|nice|got\s+it|bye|goodbye|see\s+(?:ya|you))(?:\s+(?:there|lumora|ai|bot|assistant|friend))?$/.test(
+    withoutGreeting,
+  );
+}
+
 export async function generateAIResponseForDoubt(doubtId: string) {
   await connectToDatabase();
 
@@ -22,32 +50,82 @@ export async function generateAIResponseForDoubt(doubtId: string) {
   if (!doubt) throw new Error("Doubt not found.");
 
   // =========================================================
-  // Fetch Conversation History
+  // Handle Casual Greetings / Small Talk Directly
   // =========================================================
 
-  const historyDoubts = await Doubt.find({
-    userId: doubt.userId,
-    _id: { $ne: doubtId },
-  })
-    .sort({ createdAt: -1 })
-    .limit(3)
-    .lean();
+  if (isCasualConversation(doubt.description)) {
+    const completion = await openai.chat.completions.create({
+      model: OPENAI_CHAT_MODEL,
+      temperature: 0.6,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are Lumora AI, a friendly, warm, and helpful AI learning companion. Respond naturally and briefly like a normal conversational AI. Do not give unsolicited definitions, lectures, or bullet-point explanations unless the user asks a topic question.",
+        },
+        {
+          role: "user",
+          content: doubt.description,
+        },
+      ],
+    });
 
-  const historyIds = historyDoubts.map((d) => d._id);
-  const historyResponses = await AIResponse.find({
-    doubtId: { $in: historyIds },
-  }).lean();
+    const casualAnswer =
+      completion.choices[0]?.message?.content?.trim() ??
+      "Hello! How can I help you with your learning today?";
 
-  // Map history for prompt context
-  const conversationHistory = historyDoubts
-    .reverse()
-    .map((d) => {
-      const resp = historyResponses.find(
-        (r) => r.doubtId.toString() === d._id.toString(),
-      );
-      return `Student: ${d.description}\nAI: ${resp?.answer || "(No response)"}`;
+    const storedCasualResponse = await AIResponse.findOneAndUpdate(
+      { doubtId: doubt._id },
+      {
+        doubtId: doubt._id,
+        answer: casualAnswer,
+        answerSource: "fallback",
+        sources: [],
+        confidenceScore: 0,
+        recommendedResources: [],
+      },
+      {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+      },
+    ).lean();
+
+    return serializeDocument(storedCasualResponse);
+  }
+
+  // =========================================================
+  // Fetch Conversation History (only completed prior doubts for follow-ups)
+  // =========================================================
+
+  let conversationHistory = "";
+  if (isReferentialFollowUp(doubt.description)) {
+    const historyDoubts = await Doubt.find({
+      userId: doubt.userId,
+      _id: { $ne: doubtId },
     })
-    .join("\n\n");
+      .sort({ createdAt: -1 })
+      .limit(3)
+      .lean();
+
+    const historyIds = historyDoubts.map((d) => d._id);
+    const historyResponses = await AIResponse.find({
+      doubtId: { $in: historyIds },
+    }).lean();
+
+    conversationHistory = historyDoubts
+      .reverse()
+      .map((d) => {
+        const resp = historyResponses.find(
+          (r) => r.doubtId.toString() === d._id.toString(),
+        );
+        return resp?.answer
+          ? `Student: ${d.description}\nAI: ${resp.answer}`
+          : null;
+      })
+      .filter(Boolean)
+      .join("\n\n");
+  }
 
   // =========================================================
   // Query Rewriting (Contextualization)
@@ -698,6 +776,31 @@ export async function generateAIResponseForFollowUp(
       const roleLabel = reply.authorRole === "student" ? "Student" : "AI Assistant";
       threadHistory += `${roleLabel} (${reply.mentorName}): ${reply.message}\n\n`;
     }
+  }
+
+  if (isCasualConversation(studentMessage)) {
+    const completion = await openai.chat.completions.create({
+      model: OPENAI_CHAT_MODEL,
+      temperature: 0.6,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are Lumora AI, a friendly, warm, and helpful AI learning companion. Respond naturally and briefly to the user's conversational message. Do not give unsolicited lectures or mention missing course materials.",
+        },
+        {
+          role: "user",
+          content: `Conversation context:\n${threadHistory}\nStudent message:\n${studentMessage}`,
+        },
+      ],
+    });
+
+    return {
+      answer:
+        completion.choices[0]?.message?.content?.trim() ??
+        "You're welcome! Let me know if you have any other questions.",
+      recommendedResources: [],
+    };
   }
 
   const {
